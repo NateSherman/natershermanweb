@@ -185,7 +185,6 @@ export function createPortfolioNavigator({ send, show, resolve, findMentions = (
 
   return {
     handleEvent,
-    isBusy: () => queue.length > 0 || pendingCalls.length > 0,
     stop: () => {
       stopTimer()
       stopFollowing()

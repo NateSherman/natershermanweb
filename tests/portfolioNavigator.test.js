@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { buildChapters, findMentionPositions, findMentions, resolveSelection } from '../src/portfolio.js'
+import { buildChapters, findMentionPositions, resolveSelection } from '../src/portfolio.js'
 import { createPortfolioNavigator } from '../src/portfolioNavigator.js'
 
 const portfolio = {
@@ -160,6 +160,6 @@ test('company ids resolve to their tab, and names are found in speech', () => {
   assert.equal(resolveSelection(chapters, 'hooli').chapterId, 'consulting-work')
   assert.equal(resolveSelection(chapters, 'hooli').companyId, 'hooli')
   assert.equal(resolveSelection(chapters, 'nope'), null)
-  assert.deepEqual(findMentions(portfolio, 'What did you do at acme?'), ['acme'])
-  assert.deepEqual(findMentions(portfolio, 'acmeology'), [])
+  assert.deepEqual(findMentionPositions(portfolio, 'What did you do at acme?'), [{ id: 'acme', index: 19 }])
+  assert.deepEqual(findMentionPositions(portfolio, 'acmeology'), [])
 })

@@ -1,7 +1,7 @@
 import { useState, useRef, useEffect } from 'react'
 import ReactMarkdown from 'react-markdown'
 import { config } from '../config'
-import { findMentionPositions, findMentions, resolveSelection } from '../portfolio'
+import { findMentionPositions, resolveSelection } from '../portfolio'
 import { createPortfolioNavigator } from '../portfolioNavigator'
 import './Chatbot.css'
 
@@ -68,21 +68,8 @@ const Chatbot = ({ portfolio, chapters, onShowPortfolio }) => {
     }
   }
 
-  const addVoiceMessage = (role, content) => {
-    if (!content?.trim()) return
-    const transcript = content.trim()
-    setMessages(prev => [...prev, { role, content: transcript }])
-  }
-
   const sendRealtimeEvent = event => {
     if (dataChannelRef.current?.readyState === 'open') dataChannelRef.current.send(JSON.stringify(event))
-  }
-
-  // The visitor naming a single job shows it, unless the agent is already walking through chapters.
-  const showMentionedJob = transcript => {
-    if (navigatorRef.current?.isBusy()) return
-    const mentioned = findMentions(portfolioRef.current.portfolio, transcript ?? '')
-    if (mentioned.length === 1) portfolioRef.current.onShowPortfolio(mentioned[0])
   }
 
   const handleRealtimeEvent = event => {
@@ -91,11 +78,6 @@ const Chatbot = ({ portfolio, chapters, onShowPortfolio }) => {
       navigatorRef.current?.handleEvent(data)
       if (data.type === 'session.created') {
         sendRealtimeEvent({ type: 'response.create' })
-      } else if (data.type === 'conversation.item.input_audio_transcription.completed') {
-        addVoiceMessage('user', data.transcript)
-        showMentionedJob(data.transcript)
-      } else if (data.type === 'response.output_audio_transcript.done') {
-        addVoiceMessage('assistant', data.transcript)
       } else if (data.type === 'response.done' && data.response?.status === 'failed') {
         console.error('Realtime response failed:', data.response.status_details)
         setVoiceError('The voice service is busy. Please wait a moment and ask again.')
@@ -319,4 +301,3 @@ const Chatbot = ({ portfolio, chapters, onShowPortfolio }) => {
 }
 
 export default Chatbot
-

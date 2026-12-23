@@ -36,11 +36,3 @@ export function findMentionPositions(portfolio, text) {
     .sort((a, b) => a.index - b.index)
     .filter((mention, i, all) => mention.id !== all[i - 1]?.id)
 }
-
-// Ids of the companies named in the text.
-export function findMentions(portfolio, text) {
-  return (portfolio?.companies ?? [])
-    .filter(company => [company.name, ...(company.aliases ?? [])]
-      .some(name => new RegExp(`(?<!\\w)${escapeRegExp(name)}(?!\\w)`, 'i').test(text)))
-    .map(company => company.id)
-}
