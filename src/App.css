@@ -1,0 +1,32 @@
+.app {
+  max-width: 1540px;
+  margin: 0 auto;
+  padding: 28px;
+  height: 100dvh;
+  overflow: hidden;
+}
+
+.app-content {
+  height: 100%;
+  min-height: 0;
+}
+
+@media (max-width: 968px) {
+  .app { padding: 14px; }
+}
+
+.chatbot {
+  height: 100%;
+  background: white;
+  border-radius: 12px;
+  box-shadow: 0 10px 30px rgba(21, 35, 62, 0.12);
+  overflow: hidden;
+}
+
+@media (max-width: 700px) {
+  .app {
+    padding: 14px;
+  }
+
+}
+
