@@ -24,6 +24,12 @@ const Portfolio = () => {
   if (error) return <aside className="portfolio-panel portfolio-status">{error}</aside>
   if (!portfolio) return <aside className="portfolio-panel portfolio-status">Loading profile…</aside>
 
+  const companyGroups = portfolio.companies.reduce((groups, company) => {
+    const category = company.category || 'Experience'
+    groups[category] = [...(groups[category] || []), company]
+    return groups
+  }, {})
+
   return (
     <aside className="portfolio-panel" aria-label="Professional profile">
       <header className="portfolio-header">
@@ -33,26 +39,32 @@ const Portfolio = () => {
         <p className="portfolio-intro">{portfolio.profile.intro}</p>
       </header>
 
-      <div className="portfolio-companies">
-        {portfolio.companies.map(company => (
-          <article className="company-card" key={company.id}>
-            <div className="company-card-heading">
-              <span className="company-mark" aria-hidden="true">{company.mark}</span>
-              <div>
-                <p className="company-category">{company.category}</p>
-                <h2>{company.name}</h2>
-                <p className="company-role">{company.role}</p>
-                <p className="company-period">{company.period}</p>
-              </div>
+      <div className="portfolio-groups">
+        {Object.entries(companyGroups).map(([category, companies]) => (
+          <section className="portfolio-group" key={category}>
+            <h2 className="portfolio-group-title">{category}</h2>
+            <div className="portfolio-companies">
+              {companies.map(company => (
+                <article className="company-card" key={company.id}>
+                  <div className="company-card-heading">
+                    <span className="company-mark" aria-hidden="true">{company.mark}</span>
+                    <div>
+                      <h3>{company.name}</h3>
+                      <p className="company-role">{company.role}</p>
+                      <p className="company-period">{company.period}</p>
+                    </div>
+                  </div>
+                  <p className="company-summary">{company.summary}</p>
+                  <ul className="company-highlights">
+                    {company.highlights.map(highlight => <li key={highlight}>{highlight}</li>)}
+                  </ul>
+                  <div className="technology-list" aria-label="Technologies">
+                    {company.technologies.map(technology => <span key={technology}>{technology}</span>)}
+                  </div>
+                </article>
+              ))}
             </div>
-            <p className="company-summary">{company.summary}</p>
-            <ul className="company-highlights">
-              {company.highlights.map(highlight => <li key={highlight}>{highlight}</li>)}
-            </ul>
-            <div className="technology-list" aria-label="Technologies">
-              {company.technologies.map(technology => <span key={technology}>{technology}</span>)}
-            </div>
-          </article>
+          </section>
         ))}
       </div>
 

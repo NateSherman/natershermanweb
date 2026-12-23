@@ -1,24 +1,28 @@
 .portfolio-panel {
+  flex: 1 1 auto;
   min-width: 0;
   overflow-y: auto;
-  padding: 24px;
-  background: #f4f7fc;
+  padding: 22px 24px 28px;
+  background: white;
   color: #182844;
+  border-top: 1px solid #e1e8f2;
 }
 
 .portfolio-status { display: grid; place-items: center; color: #60718d; font-size: 0.9rem; }
-.portfolio-header { margin-bottom: 18px; padding: 4px 2px 18px; border-bottom: 1px solid #d8e0ee; }
+.portfolio-header { margin-bottom: 18px; padding: 2px 2px 16px; border-bottom: 1px solid #d8e0ee; }
 .portfolio-eyebrow, .company-category { margin: 0 0 5px; color: #526fba; font-size: 0.68rem; font-weight: 800; letter-spacing: 0.08em; text-transform: uppercase; }
 .portfolio-header h1, .company-card h2 { margin: 0; color: #13213a; }
 .portfolio-header h1 { font-size: 1.45rem; }
 .portfolio-title { margin: 4px 0 10px; color: #52647f; font-weight: 650; }
 .portfolio-intro { margin: 0; color: #53647d; line-height: 1.5; font-size: 0.88rem; }
-.portfolio-companies { display: grid; gap: 12px; }
+.portfolio-groups { display: grid; gap: 22px; }
+.portfolio-group-title { margin: 0 0 10px; color: #263b61; font-size: 0.86rem; font-weight: 800; letter-spacing: 0.05em; text-transform: uppercase; }
+.portfolio-companies { display: grid; grid-template-columns: repeat(auto-fit, minmax(270px, 1fr)); gap: 12px; }
 
 .company-card { padding: 16px; border: 1px solid #dce4f1; border-radius: 12px; background: #fff; box-shadow: 0 3px 10px rgba(22, 42, 75, 0.04); }
 .company-card-heading { display: flex; gap: 12px; align-items: flex-start; }
 .company-mark { display: grid; width: 36px; height: 36px; flex: 0 0 auto; place-items: center; border-radius: 10px; background: #1e3765; color: #fff; font-size: 0.75rem; font-weight: 800; }
-.company-card h2 { font-size: 1rem; }
+.company-card h3 { margin: 0; color: #13213a; font-size: 1rem; }
 .company-role, .company-period { margin: 3px 0 0; color: #566780; font-size: 0.78rem; }
 .company-period { color: #7788a1; }
 .company-summary { margin: 12px 0 8px; color: #3d4e68; font-size: 0.82rem; line-height: 1.45; }
@@ -27,3 +31,8 @@
 .technology-list { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 12px; }
 .technology-list span { padding: 4px 7px; border-radius: 999px; background: #eaf0fc; color: #405a97; font-size: 0.68rem; font-weight: 650; }
 .portfolio-disclaimer { margin: 18px 2px 0; color: #77869d; font-size: 0.67rem; line-height: 1.4; }
+
+@media (max-width: 700px) {
+  .portfolio-panel { padding: 18px; }
+  .portfolio-companies { grid-template-columns: 1fr; }
+}
