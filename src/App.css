@@ -7,8 +7,13 @@
 }
 
 .app-content {
+  display: grid;
+  grid-template-columns: minmax(0, 1.35fr) minmax(330px, 0.65fr);
   height: 100%;
   min-height: 0;
+  overflow: hidden;
+  border-radius: 12px;
+  box-shadow: 0 10px 30px rgba(21, 35, 62, 0.12);
 }
 
 @media (max-width: 968px) {
@@ -18,9 +23,17 @@
 .chatbot {
   height: 100%;
   background: white;
-  border-radius: 12px;
-  box-shadow: 0 10px 30px rgba(21, 35, 62, 0.12);
   overflow: hidden;
+}
+
+@media (max-width: 968px) {
+  .app-content {
+    grid-template-columns: 1fr;
+    overflow-y: auto;
+  }
+
+  .chatbot { min-height: 430px; }
+  .portfolio-panel { min-height: 480px; }
 }
 
 @media (max-width: 700px) {
