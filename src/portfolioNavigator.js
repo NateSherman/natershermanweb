@@ -7,8 +7,9 @@
 
 const MS_PER_CHARACTER = 100 // Slower than normal speech; only used if the stopped event never arrives.
 const AUDIO_GRACE_MS = 3000
+const SPOKEN_MS_PER_CHARACTER = 68 // Measured average, used to time tab changes within one reply.
 
-export function createPortfolioNavigator({ send, show, resolve, setTimer = setTimeout, clearTimer = clearTimeout }) {
+export function createPortfolioNavigator({ send, show, resolve, findMentions = () => [], now = Date.now, setTimer = setTimeout, clearTimer = clearTimeout }) {
   let queue = []
   let pendingCalls = []
   let responseActive = false
@@ -17,12 +18,34 @@ export function createPortfolioNavigator({ send, show, resolve, setTimer = setTi
   let audioStopped = false
   let responseId = null
   let playingId = null // Response whose audio is playing; can be an earlier one than responseId.
-  let transcriptLength = 0
+  let transcript = ''
   let timer = null
+  let current = null // Chapter being narrated.
+  let interrupted = null // Chapter that was cut off, so it can be picked up mid-way.
+  let followed = 0 // Company mentions of this reply already scheduled.
+  let audioStartedAt = null
+  let mentionTimers = []
 
   const stopTimer = () => {
     if (timer !== null) clearTimer(timer)
     timer = null
+  }
+
+  const stopFollowing = () => {
+    mentionTimers.forEach(clearTimer)
+    mentionTimers = []
+  }
+
+  // Backstop for replies that discuss jobs without calling the tool: the transcript arrives well
+  // ahead of the audio, so estimate when each company name will be heard and switch then.
+  const followSpeech = () => {
+    if (current || audioStartedAt === null) return
+    const mentions = findMentions(transcript)
+    for (const { id, index } of mentions.slice(followed)) {
+      const wait = Math.max(0, audioStartedAt + index * SPOKEN_MS_PER_CHARACTER - now())
+      mentionTimers.push(setTimer(() => show(id), wait))
+    }
+    followed = Math.max(followed, mentions.length)
   }
 
   const answerCall = (callId, output) => send({
@@ -36,9 +59,31 @@ export function createPortfolioNavigator({ send, show, resolve, setTimer = setTi
     send({ type: 'response.create', response: { tool_choice: 'none' } })
   }
 
-  const instruction = chapter => queue.length > 0
-    ? `Now on screen: ${chapter.name}. Discuss only this chapter, then stop without asking a question.`
-    : `Now on screen: ${chapter.name}. Discuss only this chapter.`
+  const begin = chapter => {
+    const resuming = interrupted === chapter.id
+    interrupted = null
+    current = chapter
+    show(chapter.id)
+    return `Now on screen: ${chapter.name}. Discuss only this chapter`
+      + (resuming ? '. You were cut off part-way through it, so pick up where you stopped' : '')
+      + (queue.length > 0 ? ', then stop without asking a question.' : '.')
+  }
+
+  // The model hears the audio, so it can tell a real question from a cough. It needs to know what
+  // was left, or it carries on from memory while the screen stays behind.
+  const noteInterruption = () => {
+    if (!current || queue.length === 0) return
+    interrupted = current.id
+    const ids = [current, ...queue].map(chapter => chapter.id)
+    sendNote(`Your career walkthrough was interrupted during "${current.name}". Still to cover, in order: ${ids.join(', ')}. `
+      + 'If the visitor asks something, answer that. If you heard only noise, or they want you to go on, '
+      + `call show_portfolio with exactly those ids and say nothing first.`)
+  }
+
+  const sendNote = text => send({
+    type: 'conversation.item.create',
+    item: { type: 'message', role: 'system', content: [{ type: 'input_text', text }] }
+  })
 
   const declineCalls = () => {
     pendingCalls.forEach(call => answerCall(call.call_id, { shown: false, reason: 'The visitor interrupted.' }))
@@ -58,20 +103,17 @@ export function createPortfolioNavigator({ send, show, resolve, setTimer = setTi
       const chapters = ids.map(id => resolve(id)).filter(Boolean)
       const first = chapters.shift()
       queue = chapters
-      if (first) show(first.id)
       const output = first
-        ? { shown: first.id, instruction: instruction(first) }
+        ? { shown: first.id, instruction: begin(first) }
         : { shown: false, reason: 'Unknown chapter id. Answer without the screen.' }
       calls.forEach(call => answerCall(call.call_id, output))
       narrate()
     } else if (queue.length > 0) {
       const next = queue.shift()
-      show(next.id)
-      send({
-        type: 'conversation.item.create',
-        item: { type: 'message', role: 'system', content: [{ type: 'input_text', text: instruction(next) }] }
-      })
+      sendNote(begin(next))
       narrate()
+    } else {
+      current = null
     }
   }
 
@@ -84,18 +126,27 @@ export function createPortfolioNavigator({ send, show, resolve, setTimer = setTi
         visitorSpeaking = false
         heardAudio = false
         audioStopped = false
-        transcriptLength = 0
+        transcript = ''
+        followed = 0
+        audioStartedAt = null
+        stopFollowing()
         break
       case 'output_audio_buffer.started':
         playingId = event.response_id ?? responseId
-        if (playingId === responseId) heardAudio = true
+        if (playingId === responseId) {
+          heardAudio = true
+          audioStartedAt = now()
+          followSpeech()
+        }
         break
       case 'response.output_audio_transcript.delta':
         heardAudio = true
-        transcriptLength += event.delta?.length ?? 0
+        transcript += event.delta ?? ''
+        followSpeech()
         break
       case 'output_audio_buffer.stopped':
       case 'output_audio_buffer.cleared':
+        if (event.type.endsWith('cleared')) stopFollowing()
         if ((event.response_id ?? responseId) === responseId) audioStopped = true
         if ((event.response_id ?? playingId) === playingId) playingId = null
         advance()
@@ -103,14 +154,18 @@ export function createPortfolioNavigator({ send, show, resolve, setTimer = setTi
       case 'input_audio_buffer.speech_started':
         // The visitor takes over: drop the rest of the walkthrough and let the model answer them.
         visitorSpeaking = true
+        noteInterruption()
+        current = null
         queue = []
         stopTimer()
+        stopFollowing()
         declineCalls()
         break
       case 'response.done': {
         responseActive = false
         pendingCalls = (event.response?.output ?? [])
           .filter(item => item.type === 'function_call' && item.status !== 'incomplete')
+        if (pendingCalls.length > 0) stopFollowing()
         if (visitorSpeaking || event.response?.status !== 'completed') {
           queue = []
           declineCalls()
@@ -119,7 +174,7 @@ export function createPortfolioNavigator({ send, show, resolve, setTimer = setTi
             audioStopped = true
             playingId = null
             advance()
-          }, transcriptLength * MS_PER_CHARACTER + AUDIO_GRACE_MS)
+          }, transcript.length * MS_PER_CHARACTER + AUDIO_GRACE_MS)
         } else {
           advance()
         }
@@ -133,6 +188,7 @@ export function createPortfolioNavigator({ send, show, resolve, setTimer = setTi
     isBusy: () => queue.length > 0 || pendingCalls.length > 0,
     stop: () => {
       stopTimer()
+      stopFollowing()
       queue = []
       pendingCalls = []
     }

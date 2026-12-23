@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { buildChapters, findMentions, resolveSelection } from '../src/portfolio.js'
+import { buildChapters, findMentionPositions, findMentions, resolveSelection } from '../src/portfolio.js'
 import { createPortfolioNavigator } from '../src/portfolioNavigator.js'
 
 const portfolio = {
@@ -20,7 +20,9 @@ function setup() {
     send: event => log.push(event.type === 'response.create' ? 'speak' : event.item.type),
     show: id => log.push(`show ${id}`),
     resolve: id => resolveSelection(chapters, id),
-    setTimer: callback => timers.push(callback),
+    findMentions: text => findMentionPositions(portfolio, text),
+    now: () => 0,
+    setTimer: (callback, wait) => { callback.wait = wait; return timers.push(callback) },
     clearTimer: () => { timers.length = 0 }
   })
   const emit = (type, fields = {}) => navigator.handleEvent({ type, ...fields })
@@ -88,11 +90,46 @@ test('interrupting stops the walkthrough and leaves the reply to the server', ()
   emit('response.created')
   emit('output_audio_buffer.started')
   emit('input_audio_buffer.speech_started')
+  assert.deepEqual(take(), ['message'], 'the agent is told what was left')
   emit('response.done', { response: { status: 'cancelled', output: [] } })
   emit('output_audio_buffer.cleared')
   respond({ speech: true })
   emit('output_audio_buffer.stopped')
   assert.deepEqual(take(), [])
+})
+
+test('after a noise the walkthrough resumes from the chapter that was cut off', () => {
+  const sent = []
+  const shown = []
+  const navigator = createPortfolioNavigator({
+    send: event => sent.push(JSON.stringify(event)),
+    show: id => shown.push(id),
+    resolve: id => resolveSelection(chapters, id)
+  })
+  const call = ids => ({ type: 'response.done', response: { status: 'completed', output: [{ type: 'function_call', call_id: 'c', arguments: JSON.stringify({ ids }) }] } })
+  navigator.handleEvent({ type: 'response.created' })
+  navigator.handleEvent(call(['globex', 'acme']))
+  navigator.handleEvent({ type: 'response.created' })
+  navigator.handleEvent({ type: 'input_audio_buffer.speech_started' })
+  assert.match(sent.at(-1), /Still to cover, in order: globex, acme/)
+  navigator.handleEvent({ type: 'response.done', response: { status: 'cancelled', output: [] } })
+  navigator.handleEvent({ type: 'response.created' })
+  navigator.handleEvent(call(['globex', 'acme']))
+  assert.deepEqual(shown, ['globex', 'globex'])
+  assert.match(sent.at(-2), /pick up where you stopped/)
+  navigator.stop()
+})
+
+test('tabs follow the company names spoken when the agent skips the tool', () => {
+  const { emit, take, timers } = setup()
+  emit('response.created')
+  emit('output_audio_buffer.started')
+  emit('response.output_audio_transcript.delta', { delta: 'I was at Globex. ' })
+  emit('response.output_audio_transcript.delta', { delta: 'At Globex I did much, then came Acme Corp.' })
+  assert.equal(timers.length, 2)
+  assert.ok(timers[0].wait > 0 && timers[1].wait > timers[0].wait, 'each waits until its name is heard')
+  timers.forEach(callback => callback())
+  assert.deepEqual(take(), ['show globex', 'show acme'])
 })
 
 test('an interrupted tool call is still answered', () => {

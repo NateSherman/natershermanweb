@@ -1,7 +1,7 @@
 import { useState, useRef, useEffect } from 'react'
 import ReactMarkdown from 'react-markdown'
 import { config } from '../config'
-import { findMentions, resolveSelection } from '../portfolio'
+import { findMentionPositions, findMentions, resolveSelection } from '../portfolio'
 import { createPortfolioNavigator } from '../portfolioNavigator'
 import './Chatbot.css'
 
@@ -96,6 +96,9 @@ const Chatbot = ({ portfolio, chapters, onShowPortfolio }) => {
         showMentionedJob(data.transcript)
       } else if (data.type === 'response.output_audio_transcript.done') {
         addVoiceMessage('assistant', data.transcript)
+      } else if (data.type === 'response.done' && data.response?.status === 'failed') {
+        console.error('Realtime response failed:', data.response.status_details)
+        setVoiceError('The voice service is busy. Please wait a moment and ask again.')
       } else if (data.type === 'error') {
         console.error('Realtime error:', data.error)
         // Harmless: the visitor spoke just as the next chapter was requested.
@@ -153,7 +156,9 @@ const Chatbot = ({ portfolio, chapters, onShowPortfolio }) => {
         audioElement.play().catch(error => console.warn('Remote audio playback was blocked:', error))
       }
 
-      const microphoneStream = await navigator.mediaDevices.getUserMedia({ audio: true })
+      const microphoneStream = await navigator.mediaDevices.getUserMedia({
+        audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true }
+      })
       document.body.appendChild(audioElement)
       audioElementRef.current = { element: audioElement, stream: microphoneStream }
       const microphoneTrack = microphoneStream.getAudioTracks()[0]
@@ -174,7 +179,8 @@ const Chatbot = ({ portfolio, chapters, onShowPortfolio }) => {
       navigatorRef.current = createPortfolioNavigator({
         send: sendRealtimeEvent,
         show: id => portfolioRef.current.onShowPortfolio(id),
-        resolve: id => resolveSelection(portfolioRef.current.chapters, id)
+        resolve: id => resolveSelection(portfolioRef.current.chapters, id),
+        findMentions: text => findMentionPositions(portfolioRef.current.portfolio, text)
       })
       dataChannel.addEventListener('message', handleRealtimeEvent)
       dataChannel.addEventListener('open', () => {

@@ -27,6 +27,16 @@ export function resolveSelection(chapters, id) {
 
 const escapeRegExp = value => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 
+// Each change of company as the text goes along: [{ id, index }].
+export function findMentionPositions(portfolio, text) {
+  return (portfolio?.companies ?? [])
+    .flatMap(company => [company.name, ...(company.aliases ?? [])].flatMap(name =>
+      [...text.matchAll(new RegExp(`(?<!\\w)${escapeRegExp(name)}(?!\\w)`, 'gi'))]
+        .map(match => ({ id: company.id, index: match.index }))))
+    .sort((a, b) => a.index - b.index)
+    .filter((mention, i, all) => mention.id !== all[i - 1]?.id)
+}
+
 // Ids of the companies named in the text.
 export function findMentions(portfolio, text) {
   return (portfolio?.companies ?? [])

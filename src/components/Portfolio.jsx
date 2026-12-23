@@ -43,11 +43,16 @@ const CompanyPanel = ({ company, panelRef }) => (
 
 const Portfolio = ({ portfolio, chapters, error, selection, onSelect }) => {
   const activePanelRef = useRef(null)
+  const tabsRef = useRef(null)
   const activeChapter = chapters.find(chapter => chapter.id === selection?.chapterId) ?? chapters[0]
   const activeCompanyId = selection?.companyId ?? activeChapter?.companies[0].id
 
   useEffect(() => {
-    if (selection) activePanelRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+    if (!selection) return
+    activePanelRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+    // On narrow screens the tab bar scrolls sideways too.
+    const tab = tabsRef.current?.querySelector('[aria-selected="true"]')
+    if (tab) tabsRef.current.scrollTo({ left: tab.offsetLeft - (tabsRef.current.clientWidth - tab.offsetWidth) / 2, behavior: 'smooth' })
   }, [selection])
 
   if (error) return <aside className="portfolio-panel portfolio-status">{error}</aside>
@@ -62,7 +67,7 @@ const Portfolio = ({ portfolio, chapters, error, selection, onSelect }) => {
         <p className="portfolio-intro">{portfolio.profile.intro}</p>
       </header>
 
-      <div className="portfolio-tabs" role="tablist" aria-label="Career chapters">
+      <div className="portfolio-tabs" ref={tabsRef} role="tablist" aria-label="Career chapters">
         {chapters.map(chapter => (
           <button
             aria-controls={`${chapter.id}-panel`}

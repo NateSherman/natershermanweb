@@ -15,12 +15,14 @@
 .portfolio-header h1 { font-size: 1.45rem; }
 .portfolio-title { margin: 4px 0 10px; color: #52647f; font-weight: 650; }
 .portfolio-intro { margin: 0; color: #53647d; line-height: 1.5; font-size: 0.88rem; }
-.portfolio-tabs { display: flex; gap: 8px; margin: 0 -2px 18px; padding: 2px; overflow-x: auto; border-bottom: 1px solid #d8e0ee; }
+/* Pinned: selecting a job scrolls its details up, and the visitor must still see which tab is open. */
+.portfolio-tabs { position: sticky; top: 0; z-index: 1; background: white; display: flex; gap: 8px; margin: 0 -2px 18px; padding: 2px; overflow-x: auto; border-bottom: 1px solid #d8e0ee; }
 .portfolio-tab { min-width: 150px; padding: 10px 14px 11px; border: 0; border-bottom: 3px solid transparent; background: transparent; color: #62718a; cursor: pointer; font: inherit; font-size: 0.78rem; font-weight: 750; text-align: center; }
 .portfolio-tab:hover { color: #1e3765; background: #f5f8fd; }
 .portfolio-tab.is-active { border-bottom-color: #526fba; color: #182844; }
 .company-detail { padding: 18px; border: 1px solid #dce4f1; border-radius: 12px; background: #fff; box-shadow: 0 3px 10px rgba(22, 42, 75, 0.04); }
 .selected-category { margin-bottom: 16px !important; font-size: 1rem; }
+.company-entry { scroll-margin-top: 100px; }
 .company-entry + .company-entry { margin-top: 22px; padding-top: 22px; border-top: 1px solid #e1e8f2; }
 .company-detail-header { display: flex; gap: 12px; align-items: flex-start; }
 .company-icon { display: grid; width: 48px; height: 48px; flex: 0 0 auto; place-items: center; overflow: hidden; border: 1px solid #dce4f1; border-radius: 10px; background: #fff; color: #1e3765; font-size: 0.75rem; font-weight: 800; }

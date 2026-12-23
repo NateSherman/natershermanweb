@@ -7,8 +7,10 @@ and the portfolio moves through the tabs as it speaks.
 
 - The first tab opens before the agent starts describing that job.
 - Each later tab opens when the agent starts on that job, not while the previous one is still being heard.
+- The open tab is always visible, at any window size, even when its details scroll.
 - The agent keeps going on its own until the last job. It never waits silently for the visitor.
-- If the visitor interrupts, the walkthrough stops and the agent answers them.
+- If the visitor interrupts, the walkthrough stops and the agent answers them. After a mere noise, or if asked to
+  go on, it resumes from the job it was on.
 
 Covered by `tests/portfolioNavigator.test.js`.
 
