@@ -1,13 +1,15 @@
 import { useState, useRef, useEffect } from 'react'
 import ReactMarkdown from 'react-markdown'
 import { config } from '../config'
+import { findMentions, resolveSelection } from '../portfolio'
+import { createPortfolioNavigator } from '../portfolioNavigator'
 import './Chatbot.css'
 
-const Chatbot = () => {
+const Chatbot = ({ portfolio, chapters, onShowPortfolio }) => {
   const [messages, setMessages] = useState([])
   const [input, setInput] = useState('')
   const [isLoading, setIsLoading] = useState(false)
-  const [conversationId, setConversationId] = useState('1')
+  const [conversationId, setConversationId] = useState(null)
   const [isVoiceActive, setIsVoiceActive] = useState(false)
   const [isVoiceConnecting, setIsVoiceConnecting] = useState(false)
   const [voiceError, setVoiceError] = useState('')
@@ -15,11 +17,10 @@ const Chatbot = () => {
   const peerConnectionRef = useRef(null)
   const dataChannelRef = useRef(null)
   const audioElementRef = useRef(null)
-  const audioContextRef = useRef(null)
-  const audioAnalyserRef = useRef(null)
-  const audioMonitorFrameRef = useRef(null)
-  const audioWasSilentRef = useRef(true)
-  const responseHasTranscriptRef = useRef(false)
+  const navigatorRef = useRef(null)
+  // Realtime events arrive outside React's render cycle, so handlers read the latest props from here.
+  const portfolioRef = useRef({})
+  portfolioRef.current = { portfolio, chapters, onShowPortfolio }
 
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' })
@@ -54,7 +55,7 @@ const Chatbot = () => {
         setConversationId(data.conversationId)
       }
 
-      // Add bot response to chat
+      if (data.portfolioIds?.length > 0) onShowPortfolio(data.portfolioIds[0])
       setMessages(prev => [...prev, { role: 'assistant', content: data.response }])
     } catch (error) {
       console.error('Error sending message:', error)
@@ -73,68 +74,40 @@ const Chatbot = () => {
     setMessages(prev => [...prev, { role, content: transcript }])
   }
 
-  const publishLiveTranscript = () => {}
+  const sendRealtimeEvent = event => {
+    if (dataChannelRef.current?.readyState === 'open') dataChannelRef.current.send(JSON.stringify(event))
+  }
 
-  const handleRealtimeEvent = (event) => {
+  // The visitor naming a single job shows it, unless the agent is already walking through chapters.
+  const showMentionedJob = transcript => {
+    if (navigatorRef.current?.isBusy()) return
+    const mentioned = findMentions(portfolioRef.current.portfolio, transcript ?? '')
+    if (mentioned.length === 1) portfolioRef.current.onShowPortfolio(mentioned[0])
+  }
+
+  const handleRealtimeEvent = event => {
     try {
       const data = JSON.parse(event.data)
-      if (data.type === 'session.updated') {
-        dataChannelRef.current?.send(JSON.stringify({
-          type: 'response.create'
-        }))
-      } else if (data.type === 'response.created') {
-        responseHasTranscriptRef.current = false
-      } else if (data.type === 'conversation.item.input_audio_transcription.delta' || data.type === 'input_audio_transcription.delta') {
-        publishLiveTranscript(data.delta || data.transcript)
+      navigatorRef.current?.handleEvent(data)
+      if (data.type === 'session.created') {
+        sendRealtimeEvent({ type: 'response.create' })
       } else if (data.type === 'conversation.item.input_audio_transcription.completed') {
         addVoiceMessage('user', data.transcript)
-      } else if (data.type === 'response.audio_transcript.delta') {
-        responseHasTranscriptRef.current = true
-        publishLiveTranscript(data.delta)
-      } else if (data.type === 'response.audio_transcript.done') {
+        showMentionedJob(data.transcript)
+      } else if (data.type === 'response.output_audio_transcript.done') {
         addVoiceMessage('assistant', data.transcript)
       } else if (data.type === 'error') {
-        setVoiceError(data.error?.message || 'The voice interview encountered an error.')
+        console.error('Realtime error:', data.error)
+        // Harmless: the visitor spoke just as the next chapter was requested.
+        if (data.error?.code !== 'conversation_already_has_active_response') {
+          setVoiceError(data.error?.message || 'The voice interview encountered an error.')
+        }
       } else if (data.type === 'input_audio_buffer.speech_started') {
-        setVoiceError('')
-      } else if (data.type === 'input_audio_buffer.speech_stopped') {
         setVoiceError('')
       }
     } catch (error) {
       console.error('Error reading realtime event:', error)
     }
-  }
-
-  function monitorRemoteAudio(stream) {
-    const AudioContextClass = window.AudioContext || window.webkitAudioContext
-    if (!AudioContextClass) return
-
-    const audioContext = new AudioContextClass()
-    const analyser = audioContext.createAnalyser()
-    analyser.fftSize = 1024
-    const source = audioContext.createMediaStreamSource(stream)
-    source.connect(analyser)
-    audioContextRef.current = audioContext
-    audioAnalyserRef.current = analyser
-
-    const samples = new Uint8Array(analyser.fftSize)
-    const detectSpeechOnset = () => {
-      const currentAnalyser = audioAnalyserRef.current
-      if (!currentAnalyser) return
-
-      currentAnalyser.getByteTimeDomainData(samples)
-      let energy = 0
-      for (const sample of samples) {
-        const normalized = (sample - 128) / 128
-        energy += normalized * normalized
-      }
-      const isSpeech = Math.sqrt(energy / samples.length) > 0.015
-      if (isSpeech && audioWasSilentRef.current) {
-      }
-      audioWasSilentRef.current = !isSpeech
-      audioMonitorFrameRef.current = requestAnimationFrame(detectSpeechOnset)
-    }
-    audioMonitorFrameRef.current = requestAnimationFrame(detectSpeechOnset)
   }
 
   const startVoiceInterview = async () => {
@@ -160,23 +133,60 @@ const Chatbot = () => {
       }
 
       const peerConnection = new RTCPeerConnection()
+      peerConnection.onconnectionstatechange = () => {
+        console.debug('Realtime peer connection state:', peerConnection.connectionState)
+        if (peerConnection.connectionState === 'failed' || peerConnection.connectionState === 'disconnected') {
+          setVoiceError(`Realtime connection ${peerConnection.connectionState}. Check the browser console and microphone permissions.`)
+        }
+      }
+      peerConnection.oniceconnectionstatechange = () => {
+        console.debug('Realtime ICE connection state:', peerConnection.iceConnectionState)
+      }
+      peerConnection.onicecandidateerror = event => {
+        console.warn('Realtime ICE candidate error:', event.errorCode, event.errorText)
+      }
       const audioElement = new Audio()
       audioElement.autoplay = true
       audioElement.setAttribute('playsinline', '')
-      document.body.appendChild(audioElement)
       peerConnection.ontrack = event => {
         audioElement.srcObject = event.streams[0]
-        monitorRemoteAudio(event.streams[0])
         audioElement.play().catch(error => console.warn('Remote audio playback was blocked:', error))
       }
 
       const microphoneStream = await navigator.mediaDevices.getUserMedia({ audio: true })
+      document.body.appendChild(audioElement)
+      audioElementRef.current = { element: audioElement, stream: microphoneStream }
+      const microphoneTrack = microphoneStream.getAudioTracks()[0]
+      if (!microphoneTrack) throw new Error('No microphone audio track was returned by the browser.')
+      microphoneTrack.enabled = true
+      microphoneTrack.onended = () => setVoiceError('The browser microphone track ended. Check microphone permissions and the selected input device.')
+      console.debug('Realtime microphone track:', {
+        enabled: microphoneTrack.enabled,
+        muted: microphoneTrack.muted,
+        readyState: microphoneTrack.readyState,
+        settings: microphoneTrack.getSettings()
+      })
       microphoneStream.getTracks().forEach(track => peerConnection.addTrack(track, microphoneStream))
 
       const dataChannel = peerConnection.createDataChannel('oai-events')
       dataChannelRef.current = dataChannel
       peerConnectionRef.current = peerConnection
+      navigatorRef.current = createPortfolioNavigator({
+        send: sendRealtimeEvent,
+        show: id => portfolioRef.current.onShowPortfolio(id),
+        resolve: id => resolveSelection(portfolioRef.current.chapters, id)
+      })
       dataChannel.addEventListener('message', handleRealtimeEvent)
+      dataChannel.addEventListener('open', () => {
+        console.debug('Realtime data channel opened')
+      })
+      dataChannel.addEventListener('close', () => {
+        console.debug('Realtime data channel closed')
+      })
+      dataChannel.addEventListener('error', event => {
+        console.error('Realtime data channel error:', event)
+        setVoiceError('The realtime data channel failed. Check the browser console.')
+      })
 
       const offer = await peerConnection.createOffer()
       await peerConnection.setLocalDescription(offer)
@@ -194,7 +204,6 @@ const Chatbot = () => {
       if (!sdpResponse.ok) throw new Error('Unable to connect to the realtime voice service.')
       await peerConnection.setRemoteDescription({ type: 'answer', sdp: await sdpResponse.text() })
 
-      audioElementRef.current = { element: audioElement, stream: microphoneStream }
       setIsVoiceActive(true)
     } catch (error) {
       console.error('Error starting voice interview:', error)
@@ -206,8 +215,8 @@ const Chatbot = () => {
   }
 
   function stopVoiceInterview() {
-    if (audioMonitorFrameRef.current) cancelAnimationFrame(audioMonitorFrameRef.current)
-    audioContextRef.current?.close()
+    navigatorRef.current?.stop()
+    navigatorRef.current = null
     dataChannelRef.current?.close()
     peerConnectionRef.current?.getSenders().forEach(sender => sender.track?.stop())
     peerConnectionRef.current?.close()
@@ -219,10 +228,6 @@ const Chatbot = () => {
     dataChannelRef.current = null
     peerConnectionRef.current = null
     audioElementRef.current = null
-    audioContextRef.current = null
-    audioAnalyserRef.current = null
-    audioMonitorFrameRef.current = null
-    audioWasSilentRef.current = true
     setIsVoiceActive(false)
     setIsVoiceConnecting(false)
   }
@@ -261,8 +266,20 @@ const Chatbot = () => {
               disabled={isLoading || isVoiceConnecting}
               aria-label="Ask a question"
             />
-            <button className="chatbot-send-button" type="submit" disabled={isLoading || !input.trim()}>
-              {isLoading ? '…' : 'Ask'}
+            <button
+              className="chatbot-send-button"
+              type="submit"
+              disabled={isLoading || !input.trim()}
+              aria-label={isLoading ? 'Sending message' : 'Send message'}
+              title={isLoading ? 'Sending message' : 'Send message'}
+            >
+              {isLoading ? (
+                <span className="chatbot-send-loading" aria-hidden="true">…</span>
+              ) : (
+                <svg className="chatbot-send-icon" viewBox="0 0 24 24" aria-hidden="true">
+                  <path d="M3.4 20.4 22 12 3.4 3.6 3 10l13 2-13 2 .4 6.4Z" />
+                </svg>
+              )}
             </button>
           </form>
         )}

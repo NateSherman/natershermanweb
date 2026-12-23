@@ -1,37 +1,60 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef } from 'react'
 import { config } from '../config'
 import './Portfolio.css'
 
-const Portfolio = () => {
-  const [portfolio, setPortfolio] = useState(null)
-  const [error, setError] = useState('')
+// Logos are private content served by the API, so their paths are relative to it.
+const logoSource = url => url.startsWith('/') ? `${config.interviewApiBaseUrl}${url}` : url
+
+const CompanyIcon = ({ company, className = '' }) => (
+  <span className={`company-icon${company.logoBackground === 'dark' ? ' logo-dark' : ''} ${className}`} aria-hidden="true">
+    {company.logoUrl ? (
+      <img
+        alt=""
+        onError={event => {
+          event.currentTarget.hidden = true
+          event.currentTarget.nextElementSibling.hidden = false
+        }}
+        src={logoSource(company.logoUrl)}
+      />
+    ) : null}
+    <span hidden={Boolean(company.logoUrl)}>{company.mark}</span>
+  </span>
+)
+
+const CompanyPanel = ({ company, panelRef }) => (
+  <section className="company-entry" ref={panelRef}>
+    <div className="company-detail-header">
+      <CompanyIcon company={company} />
+      <div>
+        <h3>{company.name}</h3>
+        <p className="company-role">{company.role}</p>
+        <p className="company-period">{company.period}</p>
+      </div>
+    </div>
+    <p className="company-summary">{company.summary}</p>
+    <ul className="company-highlights">
+      {company.highlights.map(highlight => <li key={highlight}>{highlight}</li>)}
+    </ul>
+    <div className="technology-list" aria-label="Technologies">
+      {company.technologies.map(technology => <span key={technology}>{technology}</span>)}
+    </div>
+  </section>
+)
+
+const Portfolio = ({ portfolio, chapters, error, selection, onSelect }) => {
+  const activePanelRef = useRef(null)
+  const activeChapter = chapters.find(chapter => chapter.id === selection?.chapterId) ?? chapters[0]
+  const activeCompanyId = selection?.companyId ?? activeChapter?.companies[0].id
 
   useEffect(() => {
-    const loadPortfolio = async () => {
-      try {
-        const response = await fetch(`${config.interviewApiBaseUrl}/Portfolio`)
-        if (!response.ok) throw new Error('Unable to load profile details.')
-        setPortfolio(await response.json())
-      } catch (loadError) {
-        console.error('Error loading portfolio:', loadError)
-        setError('Profile details are temporarily unavailable.')
-      }
-    }
-
-    if (config.interviewApiBaseUrl) loadPortfolio()
-  }, [])
+    if (selection) activePanelRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+  }, [selection])
 
   if (error) return <aside className="portfolio-panel portfolio-status">{error}</aside>
   if (!portfolio) return <aside className="portfolio-panel portfolio-status">Loading profile…</aside>
 
-  const companyGroups = portfolio.companies.reduce((groups, company) => {
-    const category = company.category || 'Experience'
-    groups[category] = [...(groups[category] || []), company]
-    return groups
-  }, {})
-
   return (
-    <aside className="portfolio-panel" aria-label="Professional profile">
+    <section className="portfolio-panel" aria-label="Professional profile">
       <header className="portfolio-header">
         <p className="portfolio-eyebrow">Professional profile</p>
         <h1>{portfolio.profile.name}</h1>
@@ -39,37 +62,44 @@ const Portfolio = () => {
         <p className="portfolio-intro">{portfolio.profile.intro}</p>
       </header>
 
-      <div className="portfolio-groups">
-        {Object.entries(companyGroups).map(([category, companies]) => (
-          <section className="portfolio-group" key={category}>
-            <h2 className="portfolio-group-title">{category}</h2>
-            <div className="portfolio-companies">
-              {companies.map(company => (
-                <article className="company-card" key={company.id}>
-                  <div className="company-card-heading">
-                    <span className="company-mark" aria-hidden="true">{company.mark}</span>
-                    <div>
-                      <h3>{company.name}</h3>
-                      <p className="company-role">{company.role}</p>
-                      <p className="company-period">{company.period}</p>
-                    </div>
-                  </div>
-                  <p className="company-summary">{company.summary}</p>
-                  <ul className="company-highlights">
-                    {company.highlights.map(highlight => <li key={highlight}>{highlight}</li>)}
-                  </ul>
-                  <div className="technology-list" aria-label="Technologies">
-                    {company.technologies.map(technology => <span key={technology}>{technology}</span>)}
-                  </div>
-                </article>
-              ))}
-            </div>
-          </section>
+      <div className="portfolio-tabs" role="tablist" aria-label="Career chapters">
+        {chapters.map(chapter => (
+          <button
+            aria-controls={`${chapter.id}-panel`}
+            aria-selected={chapter.id === activeChapter.id}
+            className={`portfolio-tab${chapter.id === activeChapter.id ? ' is-active' : ''}`}
+            id={`${chapter.id}-tab`}
+            key={chapter.id}
+            onClick={() => onSelect(chapter.id)}
+            role="tab"
+            type="button"
+          >
+            <CompanyIcon company={chapter.companies[0]} className="company-icon-tab" />
+            {chapter.name}
+          </button>
         ))}
       </div>
 
+      {activeChapter && (
+        <article
+          aria-labelledby={`${activeChapter.id}-tab`}
+          className="company-detail"
+          id={`${activeChapter.id}-panel`}
+          role="tabpanel"
+        >
+          <h2 className="selected-category">Selected career chapter: {activeChapter.name}</h2>
+          {activeChapter.companies.map(company => (
+            <CompanyPanel
+              company={company}
+              key={company.id}
+              panelRef={company.id === activeCompanyId ? activePanelRef : undefined}
+            />
+          ))}
+        </article>
+      )}
+
       <p className="portfolio-disclaimer">{portfolio.profile.disclaimer}</p>
-    </aside>
+    </section>
   )
 }
 

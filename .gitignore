@@ -33,3 +33,6 @@ appsettings*.json
 *.sln
 *.sw?
 
+
+# Personal content (logos, resume, work history) is served by the API, never committed here.
+public/assets/
